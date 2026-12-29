@@ -32,6 +32,21 @@ class ProjectControllerTest extends TestCase
             ->assertJsonPath('data.1.id', $owned->id);
     }
 
+    public function test_index_pages_through_every_project(): void
+    {
+        $user = User::factory()->create();
+        Project::factory()->count(3)->for($user, 'owner')->create();
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/v1/projects?per_page=2')
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('links.next', url('/api/v1/projects?per_page=2&page=2'));
+        $this->getJson('/api/v1/projects?per_page=2&page=2')->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/projects?per_page=101')->assertJsonValidationErrors('per_page');
+        $this->getJson('/api/v1/projects?page=0')->assertJsonValidationErrors('page');
+    }
+
     public function test_index_counts_members_and_open_tasks(): void
     {
         $user = Sanctum::actingAs(User::factory()->create());

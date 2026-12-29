@@ -42,7 +42,7 @@ class TaskController extends Controller
                 ->where('status', '!=', TaskStatus::Done)
                 ->whereDate('due_on', '<', today()))
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query
-                ->whereRaw("title like ? escape '!'", ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%']))
+                ->whereRaw("lower(title) like lower(?) escape '!'", ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%']))
             ->tap(fn (Builder $query) => $this->applySort($query, $filters['sort'] ?? '-created_at'))
             ->paginate($filters['per_page'] ?? 20)
             ->withQueryString();

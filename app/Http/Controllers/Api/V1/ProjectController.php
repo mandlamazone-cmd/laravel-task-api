@@ -22,12 +22,18 @@ class ProjectController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
+        $request->validate([
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'between:1,100'],
+        ]);
+
         $projects = Project::query()
             ->visibleTo($request->user())
             ->with('owner')
             ->withCount(['members', 'openTasks'])
             ->latest('id')
-            ->paginate(20);
+            ->paginate($request->integer('per_page', 20))
+            ->withQueryString();
 
         return ProjectResource::collection($projects);
     }

@@ -41,6 +41,7 @@ class ListTasksRequest extends FormRequest
             'overdue' => ['nullable', 'boolean'],
             'search' => ['nullable', 'string', 'max:100'],
             'sort' => ['nullable', Rule::in($sortOptions)],
+            'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'between:1,100'],
         ];
     }

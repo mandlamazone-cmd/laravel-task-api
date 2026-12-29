@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable(['name', 'description'])]
 class Project extends Model
@@ -79,6 +80,6 @@ class Project extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): void
     {
-        $query->whereHas('members', fn (Builder $members) => $members->whereKey($user->id));
+        $query->whereIn('id', DB::table('project_user')->where('user_id', $user->id)->select('project_id'));
     }
 }
