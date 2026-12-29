@@ -83,4 +83,11 @@ class ApiErrorTest extends TestCase
         $this->getJson('/api/v1/boom')->assertInternalServerError()
             ->assertExactJson(['message' => 'Server Error', 'code' => 'server_error']);
     }
+
+    public function test_responses_may_not_be_cached_or_sniffed(): void
+    {
+        $this->getJson('/api/v1/me')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
 }
