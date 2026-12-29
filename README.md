@@ -2,164 +2,122 @@
 
 [![tests](https://github.com/mandlamazone-cmd/laravel-task-api/actions/workflows/tests.yml/badge.svg)](https://github.com/mandlamazone-cmd/laravel-task-api/actions/workflows/tests.yml) ![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-777bb4) ![Laravel 13](https://img.shields.io/badge/Laravel-13-ff2d20) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-A small, production-style REST API for a team task tracker, built with **Laravel 13**, **Sanctum** token auth and a full **PHPUnit** feature test suite. Users create projects, invite teammates, and track tasks with filtering, search and sorting.
+A small REST API for a team task tracker, written the way I would write one for production: Laravel 13, Sanctum tokens, policies, idempotent creates and 105 tests.
 
-There is a matching mobile app: [**task-api-mobile**](https://github.com/mandlamazone-cmd/task-api-mobile), an Expo / React Native client for this API.
+![The generated API documentation, open on the endpoint that creates a task](docs/screenshots/api-docs-create-task.png)
 
-It is a portfolio project: the domain is deliberately simple so the code can show how I structure a real API — versioned routes, form requests, API resources, policies, enums and tests that cover the failure cases, not just the happy path.
+The domain is simple on purpose. Users create projects, invite teammates and track tasks. The interesting part is what happens around that: who may see what, what a phone does when the connection drops, and what every error looks like.
 
-![API docs: list tasks endpoint](docs/screenshots/api-docs-list-tasks.png)
+[**task-api-mobile**](https://github.com/mandlamazone-cmd/task-api-mobile) is the Expo / React Native app that uses it.
 
-## Highlights
+## Run it
 
-- **Token auth with Sanctum** — register, log in (rate limited to 5 attempts/minute per email + IP), log out of the current device only.
-- **Versioned API** under `/api/v1`, every response shaped by an Eloquent API Resource.
-- **Authorization in policies**, with non-members getting `404` rather than `403` so project and task ids never leak to outsiders.
-- **Nested, scoped routes** — `/projects/{project}/tasks/{task}` returns `404` if the task belongs to a different project.
-- **Filtering, search and sorting** validated by a form request: whitelisted sort keys (no SQL injection through `?sort=`), `LIKE` wildcards in search treated literally, priority sorted by weight rather than alphabetically, undated tasks sorted last.
-- **Small domain rules kept close to the model** — `completed_at` follows the task status; removing a member unassigns their tasks in that project only.
-- **Auto-generated OpenAPI docs** with [Scramble](https://scramble.dedoc.co), read straight from the form requests and resources.
-- **78 feature tests**, Pint code style and GitHub Actions CI on PHP 8.4 and 8.5.
-
-## Stack
-
-| | |
-| --- | --- |
-| Language | PHP 8.4+ |
-| Framework | Laravel 13 |
-| Auth | Laravel Sanctum (personal access tokens) |
-| Database | SQLite by default; MySQL or PostgreSQL work unchanged |
-| Tests | PHPUnit 12, in-memory SQLite |
-| Docs | Scramble (OpenAPI 3.1) |
-| CI | GitHub Actions — Pint + PHPUnit matrix |
-
-## Running it locally
-
-Requirements: PHP 8.4+ with `pdo_sqlite`, and Composer.
+You need PHP 8.4+ with `pdo_sqlite`, and Composer.
 
 ```bash
 git clone https://github.com/mandlamazone-cmd/laravel-task-api.git && cd laravel-task-api
-composer install
-cp .env.example .env
-php artisan key:generate
-touch database/database.sqlite
-php artisan migrate --seed
+composer run setup
 php artisan serve
 ```
 
-The seeder creates a demo account — **demo@example.com / password** — with two projects and twenty tasks.
-
-Interactive API docs are then at <http://localhost:8000/docs/api> (shown in the local environment only).
-
-### Running the tests
+`setup` installs, creates a SQLite database and seeds a demo account: **demo@example.com / password**. The interactive documentation is at <http://localhost:8000/docs/api> (local environment only). Without running anything, read [docs/openapi.json](docs/openapi.json).
 
 ```bash
-php artisan test
+TOKEN=$(curl -s localhost:8000/api/v1/auth/login -H "Accept: application/json" \
+  -d email=demo@example.com -d password=password -d device_name=cli | php -r 'echo json_decode(stream_get_contents(STDIN))->token;')
+
+curl "localhost:8000/api/v1/projects/1/tasks?overdue=1&sort=-priority" \
+  -H "Accept: application/json" -H "Authorization: Bearer $TOKEN"
 ```
 
-```bash
-vendor/bin/pint --test
+## How a request travels
+
+```mermaid
+flowchart LR
+    A[Request] --> B[Token and rate limit]
+    B --> C[Policy, in the form request]
+    C --> D[Validation]
+    D --> E[Controller]
+    E --> F[API resource]
+    C -. not a member .-> G[404]
+    D -. invalid .-> H[422]
+    G --> I[One error shape]
+    H --> I
 ```
 
-## Using the API
+The policy runs before validation. The other way round, an outsider who sends a bad body gets a `422` for a project that exists and a `404` for one that does not, and so learns which ids are real.
 
-Get a token:
+## Decisions worth a look
 
-```bash
-curl -X POST http://localhost:8000/api/v1/auth/login \
-  -H "Accept: application/json" \
-  -d email=demo@example.com -d password=password -d device_name=cli
-```
+**A hidden record and a missing record are the same answer.** Someone outside a project gets `404` with an identical body in both cases. A member who may see the project but lacks a permission gets `403` with the reason. The cost: support staff cannot tell the two apart from the response either.
 
-Then send it as a bearer token. For example, the highest-priority overdue tasks in a project:
+**Creates can be repeated safely.** A phone that loses its signal cannot know whether its request arrived. Send an `Idempotency-Key` header with `POST /projects` or `POST /projects/{id}/tasks`, and a repeat returns the first answer with `Idempotency-Replayed: true` instead of a second record. The key is stored in the same transaction as the record, so there is no moment where only one of them exists. A repeat that arrives while the first is still running waits for it. The cost: one extra write per create, and the stored answers are kept for a day. See [`Idempotent`](app/Http/Middleware/Idempotent.php).
 
-```bash
-curl "http://localhost:8000/api/v1/projects/1/tasks?overdue=1&sort=-priority" \
-  -H "Accept: application/json" \
-  -H "Authorization: Bearer <token>"
-```
+**Every error has the same shape.** `message` is for people, `code` is for programs and does not change, `errors` holds the messages per field.
 
 ```json
 {
-  "data": [
-    {
-      "id": 11,
-      "project_id": 1,
-      "title": "Fix login timeout on slow networks",
-      "description": null,
-      "status": "todo",
-      "priority": "high",
-      "due_on": "2026-10-27",
-      "is_overdue": true,
-      "completed_at": null,
-      "creator": { "id": 1, "name": "Demo User", "email": "demo@example.com" },
-      "assignee": null,
-      "created_at": "2026-10-30T23:32:42.000000Z",
-      "updated_at": "2026-10-30T23:32:42.000000Z"
-    }
-  ],
-  "links": { "...": "..." },
-  "meta": { "current_page": 1, "per_page": 20, "total": 3, "...": "..." }
+  "message": "The title field is required.",
+  "code": "validation_failed",
+  "errors": { "title": ["The title field is required."] }
 }
 ```
 
-### Endpoints
+Codes: `bad_request`, `unauthenticated`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `validation_failed`, `idempotency_key_reused`, `too_many_requests`, `server_error`.
+
+**The documentation cannot drift.** [Scramble](https://scramble.dedoc.co) reads the routes, form requests and resources. A test compares the result with the committed file and fails when someone changes the API without exporting it again.
+
+**No webhooks.** The only client is an app that asks when it is opened. Signed deliveries with retries would be code without a user.
+
+## Endpoints
+
+All paths start with `/api/v1`.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `POST` | `/api/v1/auth/register` | Returns a token, `201` |
-| `POST` | `/api/v1/auth/login` | Rate limited |
-| `POST` | `/api/v1/auth/logout` | Revokes the current token only |
-| `GET` | `/api/v1/me` | The signed-in user |
-| `GET` `POST` | `/api/v1/projects` | Projects you belong to / create one |
-| `GET` `PATCH` `DELETE` | `/api/v1/projects/{project}` | Update and delete are owner only |
-| `GET` `POST` | `/api/v1/projects/{project}/members` | Add a member by email (owner only) |
-| `DELETE` | `/api/v1/projects/{project}/members/{user}` | Unassigns their tasks in the project |
-| `GET` `POST` | `/api/v1/projects/{project}/tasks` | Filters below |
-| `GET` `PATCH` `DELETE` | `/api/v1/projects/{project}/tasks/{task}` | Delete: creator or project owner |
+| `POST` | `/auth/register` | Returns a token, `201`. 20 per hour per IP address |
+| `POST` | `/auth/login` | 5 per minute per account and IP address, 30 per IP address |
+| `POST` | `/auth/logout` | Revokes the current token only |
+| `GET` | `/me` | The signed-in user |
+| `GET` `POST` | `/projects` | Projects you belong to; create one |
+| `GET` `PATCH` `DELETE` | `/projects/{project}` | Change and delete: owner only |
+| `GET` `POST` | `/projects/{project}/members` | Add by email: owner only |
+| `DELETE` | `/projects/{project}/members/{user}` | Also unassigns their tasks in this project |
+| `GET` `POST` | `/projects/{project}/tasks` | Filters below |
+| `GET` `PATCH` `DELETE` | `/projects/{project}/tasks/{task}` | Delete: its creator or the project owner |
 
-Task list query parameters:
+Tokens expire after 90 days (`SANCTUM_TOKEN_DAYS`). Signed-in users may send 120 requests per minute.
 
-| Parameter | Values |
+| Task list parameter | Values |
 | --- | --- |
 | `status` | `todo`, `in_progress`, `done` |
 | `priority` | `low`, `medium`, `high` |
 | `assignee` | `me`, `none`, or a user id |
-| `overdue` | `1` — open tasks past their due date |
-| `search` | Text in the title |
-| `sort` | `created_at`, `due_on`, `priority`, `title`; prefix `-` for descending (default `-created_at`) |
-| `per_page` | 1–100 (default 20) |
+| `overdue` | `1` for open tasks past their due date |
+| `search` | Text in the title; `%` and `_` are taken literally |
+| `sort` | `created_at`, `due_on`, `priority`, `title`; start with `-` for descending |
+| `page`, `per_page` | `per_page` from 1 to 100, 20 by default. Projects take these two as well |
 
-## Project layout
+Priorities sort by weight, not by alphabet, and tasks without a due date come last.
 
-```
-app/
-├── Enums/                      TaskStatus, TaskPriority
-├── Http/
-│   ├── Controllers/Api/V1/     Auth, Project, ProjectMember, Task
-│   ├── Requests/Api/V1/        Validation for every write and for list filters
-│   └── Resources/V1/           JSON shape of every response
-├── Models/                     User, Project, Task
-└── Policies/                   ProjectPolicy, TaskPolicy
-tests/Feature/
-├── Http/Controllers/Api/V1/    One test class per controller
-├── Models/                     Task status and overdue rules
-└── Policies/                   Full permission matrix per policy
+## Tests
+
+```bash
+php artisan test
+vendor/bin/pint --test
 ```
 
-## Design notes
+105 tests run on in-memory SQLite in about three seconds. They cover each endpoint, the full permission matrix of both policies, mass assignment, the rate limits and what happens to an idempotent request that fails halfway. CI runs them on PHP 8.4 and 8.5 and checks the dependencies for known vulnerabilities.
 
-- **404 for outsiders, 403 for members.** A member who lacks a permission learns why (`403` with a message); someone outside the project cannot tell whether it exists.
-- **Policies are tested directly** as a permission matrix, and each endpoint has one HTTP test showing it actually calls the policy.
-- **Mass assignment is covered by tests**: sending `owner_id`, `creator_id`, `project_id` or `email_verified_at` in a payload has no effect.
-- **No N+1 queries** on list endpoints — relations are eager loaded and counts use `withCount`.
+SQLite is the default. The whole suite, and bursts of eight identical creates sent at once, were also run by hand on MySQL (December 2026). PostgreSQL has not been tried.
 
-## More screenshots
+## Limits
 
-| Overview | Task schema |
-| --- | --- |
-| ![API docs overview](docs/screenshots/api-docs-overview.png) | ![Task resource schema](docs/screenshots/api-docs-task-resource.png) |
+- Registration does not verify the email address, and there is no password reset. Add both before real use.
+- Everyone in a project sees the email addresses of the other members.
+- Due dates are plain dates. "Overdue" is decided in the server's time zone (UTC), not the reader's.
+- `composer run setup` seeds demo data. Do not use it on a server.
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

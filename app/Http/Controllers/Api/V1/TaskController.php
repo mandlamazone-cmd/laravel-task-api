@@ -53,7 +53,7 @@ class TaskController extends Controller
     /**
      * Create a task in the project.
      */
-    #[HeaderParameter(Idempotent::HEADER, 'Any unique string per create, for example a UUID. Send the same one when repeating a request that may already have arrived.', required: false, example: '4f1c9a52-7d0e-4b1f-9a53-2f6f0a6f3c11')]
+    #[HeaderParameter(Idempotent::HEADER, 'Any unique string per create, for example a UUID. Send the same one when repeating a request that may already have arrived.', type: 'string', required: false, example: '4f1c9a52-7d0e-4b1f-9a53-2f6f0a6f3c11')]
     public function store(StoreTaskRequest $request, Project $project): JsonResponse
     {
         $task = $project->tasks()->make($request->validated());

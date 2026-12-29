@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\AddProjectMemberRequest;
 use App\Http\Resources\V1\UserResource;
 use App\Models\Project;
 use App\Models\User;
+use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
+#[Group('Project members')]
 class ProjectMemberController extends Controller
 {
     /**
