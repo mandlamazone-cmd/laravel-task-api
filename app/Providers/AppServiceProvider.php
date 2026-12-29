@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\DocumentErrorCodes;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
@@ -30,9 +31,10 @@ class AppServiceProvider extends ServiceProvider
 
         $this->configureRateLimits();
 
-        Scramble::configure()->withDocumentTransformers(function (OpenApi $openApi): void {
-            $openApi->secure(SecurityScheme::http('bearer'));
-        });
+        Scramble::configure()->withDocumentTransformers([
+            fn (OpenApi $openApi) => $openApi->secure(SecurityScheme::http('bearer')),
+            new DocumentErrorCodes,
+        ]);
     }
 
     private function configureRateLimits(): void

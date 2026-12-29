@@ -30,7 +30,7 @@ return [
     /*
      * The path where your OpenAPI specification will be exported.
      */
-    'export_path' => 'api.json',
+    'export_path' => 'docs/openapi.json',
 
     /*
      * Cache configuration for the generated OpenAPI document.
@@ -56,7 +56,11 @@ return [
         /*
          * Description rendered on the home page of the API documentation (`/docs/api`).
          */
-        'description' => 'A small team task tracker: projects, members and tasks. Sign in with `POST /v1/auth/login` (demo@example.com / password after seeding) and send the token as a Bearer header.',
+        'description' => implode("\n\n", [
+            'A small team task tracker: projects, members and tasks. Sign in with `POST /v1/auth/login` (demo@example.com / password after seeding) and send the token as a Bearer header.',
+            'Every error has a readable `message` and a stable `code`; validation errors add `errors` per field. A project or task you may not see answers `404`, exactly like one that does not exist.',
+            'Send an `Idempotency-Key` header when creating a project or task, and repeating the request returns the first answer instead of a duplicate.',
+        ]),
     ],
 
     'ui' => [
