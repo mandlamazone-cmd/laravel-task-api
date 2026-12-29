@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\Idempotent;
 use App\Http\Requests\Api\V1\StoreProjectRequest;
 use App\Http\Requests\Api\V1\UpdateProjectRequest;
 use App\Http\Resources\V1\ProjectResource;
 use App\Models\Project;
+use Dedoc\Scramble\Attributes\HeaderParameter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -33,6 +35,7 @@ class ProjectController extends Controller
     /**
      * Create a project owned by the signed-in user.
      */
+    #[HeaderParameter(Idempotent::HEADER, 'Any unique string per create, for example a UUID. Send the same one when repeating a request that may already have arrived.', required: false, example: '4f1c9a52-7d0e-4b1f-9a53-2f6f0a6f3c11')]
     public function store(StoreProjectRequest $request): JsonResponse
     {
         $project = $request->user()->ownedProjects()->create($request->validated());

@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\Idempotent;
 use App\Http\Requests\Api\V1\ListTasksRequest;
 use App\Http\Requests\Api\V1\StoreTaskRequest;
 use App\Http\Requests\Api\V1\UpdateTaskRequest;
 use App\Http\Resources\V1\TaskResource;
 use App\Models\Project;
 use App\Models\Task;
+use Dedoc\Scramble\Attributes\HeaderParameter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -51,6 +53,7 @@ class TaskController extends Controller
     /**
      * Create a task in the project.
      */
+    #[HeaderParameter(Idempotent::HEADER, 'Any unique string per create, for example a UUID. Send the same one when repeating a request that may already have arrived.', required: false, example: '4f1c9a52-7d0e-4b1f-9a53-2f6f0a6f3c11')]
     public function store(StoreTaskRequest $request, Project $project): JsonResponse
     {
         $task = $project->tasks()->make($request->validated());
