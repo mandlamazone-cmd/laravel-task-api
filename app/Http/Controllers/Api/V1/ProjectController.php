@@ -57,8 +57,6 @@ class ProjectController extends Controller
      */
     public function update(UpdateProjectRequest $request, Project $project): ProjectResource
     {
-        Gate::authorize('update', $project);
-
         $project->update($request->validated());
 
         return new ProjectResource($project->load('owner', 'members'));

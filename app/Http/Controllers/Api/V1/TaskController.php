@@ -25,8 +25,6 @@ class TaskController extends Controller
      */
     public function index(ListTasksRequest $request, Project $project): AnonymousResourceCollection
     {
-        Gate::authorize('view', $project);
-
         $filters = $request->validated();
 
         $tasks = $project->tasks()
@@ -55,8 +53,6 @@ class TaskController extends Controller
      */
     public function store(StoreTaskRequest $request, Project $project): JsonResponse
     {
-        Gate::authorize('view', $project);
-
         $task = $project->tasks()->make($request->validated());
         $task->creator()->associate($request->user());
         $task->save();
@@ -81,8 +77,6 @@ class TaskController extends Controller
      */
     public function update(UpdateTaskRequest $request, Project $project, Task $task): TaskResource
     {
-        Gate::authorize('update', $task);
-
         $task->update($request->validated());
 
         return new TaskResource($task->load(['creator', 'assignee']));

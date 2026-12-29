@@ -6,10 +6,19 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Models\Project;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class StoreTaskRequest extends FormRequest
 {
+    /**
+     * Runs before validation, so an outsider gets a 404 whatever they send.
+     */
+    public function authorize(): bool
+    {
+        return Gate::authorize('view', $this->route('project'))->allowed();
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *
