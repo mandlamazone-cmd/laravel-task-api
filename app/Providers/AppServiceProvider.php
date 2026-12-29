@@ -6,6 +6,7 @@ use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -25,12 +26,26 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        RateLimiter::for('login', function (Request $request): Limit {
-            return Limit::perMinute(5)->by(strtolower((string) $request->input('email')).'|'.$request->ip());
-        });
+        Model::shouldBeStrict(! $this->app->isProduction());
+
+        $this->configureRateLimits();
 
         Scramble::configure()->withDocumentTransformers(function (OpenApi $openApi): void {
             $openApi->secure(SecurityScheme::http('bearer'));
         });
+    }
+
+    private function configureRateLimits(): void
+    {
+        RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(120)
+            ->by($request->user()?->id ?: $request->ip()));
+
+        // One limit stops guessing at one account, the other stops trying one password on many.
+        RateLimiter::for('login', fn (Request $request): array => [
+            Limit::perMinute(5)->by('account|'.$request->string('email')->lower().'|'.$request->ip()),
+            Limit::perMinute(30)->by('address|'.$request->ip()),
+        ]);
+
+        RateLimiter::for('register', fn (Request $request): Limit => Limit::perHour(20)->by($request->ip()));
     }
 }

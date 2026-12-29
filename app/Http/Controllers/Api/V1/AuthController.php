@@ -10,7 +10,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -34,15 +34,16 @@ class AuthController extends Controller
      */
     public function login(LoginRequest $request): JsonResponse
     {
-        $user = User::where('email', $request->string('email'))->first();
+        // The guard's validate() takes the same time for unknown addresses and wrong passwords.
+        $guard = Auth::guard('web');
 
-        if (! $user || ! Hash::check($request->string('password'), $user->password)) {
+        if (! $guard->validate($request->safe()->only(['email', 'password']))) {
             throw ValidationException::withMessages([
                 'email' => __('auth.failed'),
             ]);
         }
 
-        return $this->tokenResponse($user, $request->string('device_name'));
+        return $this->tokenResponse($guard->getLastAttempted(), $request->string('device_name'));
     }
 
     /**

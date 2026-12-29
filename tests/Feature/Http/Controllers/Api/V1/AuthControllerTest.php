@@ -4,6 +4,7 @@ namespace Tests\Feature\Http\Controllers\Api\V1;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Sleep;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -139,5 +140,70 @@ class AuthControllerTest extends TestCase
         $this->withToken($current)->postJson('/api/v1/auth/logout')->assertNoContent();
 
         $this->assertSame(['laptop'], $user->tokens()->pluck('name')->all());
+    }
+
+    public function test_an_address_is_one_account_whatever_its_letter_case(): void
+    {
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Ada Lovelace',
+            'email' => 'Ada@Example.com',
+            'password' => 'secret-password',
+            'password_confirmation' => 'secret-password',
+            'device_name' => 'iPhone',
+        ])->assertCreated()->assertJsonPath('user.email', 'ada@example.com');
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'ADA@example.com',
+            'password' => 'secret-password',
+            'device_name' => 'iPad',
+        ])->assertOk();
+
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Someone else',
+            'email' => 'ADA@EXAMPLE.COM',
+            'password' => 'secret-password',
+            'password_confirmation' => 'secret-password',
+            'device_name' => 'iPhone',
+        ])->assertJsonValidationErrors('email');
+    }
+
+    public function test_login_limits_one_address_trying_many_accounts(): void
+    {
+        Sleep::fake();
+
+        foreach (range(1, 30) as $attempt) {
+            $this->postJson('/api/v1/auth/login', [
+                'email' => "user{$attempt}@example.com",
+                'password' => 'guess',
+                'device_name' => 'cli',
+            ])->assertUnprocessable();
+        }
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'user31@example.com',
+            'password' => 'guess',
+            'device_name' => 'cli',
+        ])->assertTooManyRequests()
+            ->assertHeader('Retry-After')
+            ->assertJsonPath('code', 'too_many_requests');
+    }
+
+    public function test_a_token_stops_working_after_90_days(): void
+    {
+        $token = User::factory()->create()->createToken('iPhone')->plainTextToken;
+
+        $this->travel(89)->days();
+        $this->withToken($token)->getJson('/api/v1/me')->assertOk();
+
+        $this->app['auth']->forgetGuards();
+        $this->travel(2)->days();
+        $this->withToken($token)->getJson('/api/v1/me')->assertUnauthorized();
+    }
+
+    public function test_requests_are_limited_per_user(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->getJson('/api/v1/me')->assertHeader('X-RateLimit-Limit', '120')->assertHeader('X-RateLimit-Remaining', '119');
     }
 }
